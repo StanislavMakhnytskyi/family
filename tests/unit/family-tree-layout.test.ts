@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { computeFamilyTreeLayout } from "@/lib/family-tree-layout";
 import type { Person, Relationship } from "@/lib/schemas";
 import { treeStructurePeople, treeStructureRelationships } from "./fixtures/tree-structure";
-import demoPeople from "../../src/data/demo/people.json";
-import demoRelationships from "../../src/data/demo/relationships.json";
 
 function person(id: string, birthDate = "2000"): Person {
   return { id, firstName: id, lastName: id, birthDate };
@@ -230,30 +228,27 @@ describe("computeFamilyTreeLayout", () => {
   });
 
   it("keeps parentless siblings together outside a married anchor's couple", () => {
-    // Regression for a sibling being placed between Ivan and his wife. The
-    // sibling links have no recorded parents, so both brothers are satellites
-    // of Ivan and must occupy the same side of him, opposite Zinaida.
-    const ids = new Set([
-      "ivan-petrov",
-      "zinaida-petrova",
-      "anatolii-petrov",
-      "vasyl-petrov",
-    ]);
-    const people = demoPeople.filter((person) => ids.has(person.id));
-    const relationships = demoRelationships.filter(
-      (relationship) =>
-        relationship.type === "spouse" || relationship.type === "sibling",
-    ) as Relationship[];
+    const people = [
+      person("older", "1970"),
+      person("anchor", "1974"),
+      person("partner", "1975"),
+      person("younger", "1981"),
+    ];
+    const relationships: Relationship[] = [
+      { id: "1", type: "spouse", person1Id: "anchor", person2Id: "partner" },
+      { id: "2", type: "sibling", person1Id: "anchor", person2Id: "older" },
+      { id: "3", type: "sibling", person1Id: "anchor", person2Id: "younger" },
+    ];
     const { nodes } = computeFamilyTreeLayout(people, relationships);
     const column = (id: string) => nodes.get(id)!.column;
 
-    const ivanGeneration = nodes.get("ivan-petrov")!.generation;
-    for (const id of ids) expect(nodes.get(id)!.generation).toBe(ivanGeneration);
+    const generation = nodes.get("anchor")!.generation;
+    for (const { id } of people) expect(nodes.get(id)!.generation).toBe(generation);
 
-    const spouseDirection = Math.sign(column("zinaida-petrova") - column("ivan-petrov"));
-    expect(Math.abs(column("zinaida-petrova") - column("ivan-petrov"))).toBe(1);
-    for (const sibling of ["anatolii-petrov", "vasyl-petrov"]) {
-      expect(Math.sign(column(sibling) - column("ivan-petrov"))).toBe(-spouseDirection);
+    const spouseDirection = Math.sign(column("partner") - column("anchor"));
+    expect(Math.abs(column("partner") - column("anchor"))).toBe(1);
+    for (const sibling of ["older", "younger"]) {
+      expect(Math.sign(column(sibling) - column("anchor"))).toBe(-spouseDirection);
     }
     expectNoOverlapWithinGeneration(nodes);
 
